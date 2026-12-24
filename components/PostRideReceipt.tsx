@@ -89,6 +89,16 @@ export function PostRideReceipt({
             {receipt.durationMinutes} min
           </dd>
         </div>
+        {typeof receipt.distanceMeters === "number" && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-[var(--ink-muted)] uppercase text-[10px] tracking-wider">
+              Road Distance
+            </dt>
+            <dd className="text-right tabular-nums text-[var(--ink)]">
+              {(receipt.distanceMeters / 1000).toFixed(2)} km
+            </dd>
+          </div>
+        )}
         <div className="flex justify-between gap-3">
           <dt className="text-[var(--ink-muted)] uppercase text-[10px] tracking-wider">
             Avg PM2.5
