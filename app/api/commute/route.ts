@@ -13,7 +13,12 @@ import {
 import { CITY_PRESETS } from "@/lib/cityPresets";
 import type { CityId, CommuteResponse, RouteSummary, VehicleMode } from "@/lib/types";
 
-const OPENWEATHER_TIMEOUT_MS = 4000;
+const OPENWEATHER_TIMEOUT_MS = 4500;
+
+interface Coords {
+  lat: number;
+  lon: number;
+}
 
 function parseCity(raw: string | null): CityId {
   return raw === "delhi" ? "delhi" : "bengaluru";
@@ -26,27 +31,56 @@ function parseVehicle(raw: string | null): VehicleMode {
   return "bike";
 }
 
+async function fetchWithTimeout(url: string): Promise<Response | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), OPENWEATHER_TIMEOUT_MS);
+  try {
+    return await fetch(url, { signal: controller.signal, cache: "no-store" });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function geocodeLocation(query: string, apiKey: string): Promise<Coords | null> {
+  const clean = query.trim();
+  if (!clean) return null;
+  const url = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
+    `${clean},IN`
+  )}&limit=1&appid=${encodeURIComponent(apiKey)}`;
+  const res = await fetchWithTimeout(url);
+  if (!res || !res.ok) return null;
+  try {
+    const list = (await res.json()) as Array<{ lat?: number; lon?: number }>;
+    const first = list?.[0];
+    if (
+      typeof first?.lat === "number" &&
+      Number.isFinite(first.lat) &&
+      typeof first?.lon === "number" &&
+      Number.isFinite(first.lon)
+    ) {
+      return { lat: first.lat, lon: first.lon };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchLivePm25(
   lat: number,
   lon: number,
   apiKey: string
 ): Promise<number | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), OPENWEATHER_TIMEOUT_MS);
-
+  const url = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${encodeURIComponent(
+    apiKey
+  )}`;
+  const response = await fetchWithTimeout(url);
+  if (!response || !response.ok) {
+    return null;
+  }
   try {
-    const url = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${encodeURIComponent(
-      apiKey
-    )}`;
-    const response = await fetch(url, {
-      signal: controller.signal,
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      return null;
-    }
-
     const data = (await response.json()) as {
       list?: Array<{ components?: { pm2_5?: number } }>;
     };
@@ -57,8 +91,6 @@ async function fetchLivePm25(
     return null;
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -68,25 +100,60 @@ export async function GET(request: NextRequest) {
   const vehicle = parseVehicle(searchParams.get("vehicle"));
   const preset = CITY_PRESETS[cityId];
 
-  const from = (searchParams.get("from") || preset.defaultHome).trim().slice(0, 32);
-  const to = (searchParams.get("to") || preset.defaultWork).trim().slice(0, 32);
+  const from = (searchParams.get("from") || preset.defaultHome).trim().slice(0, 40);
+  const to = (searchParams.get("to") || preset.defaultWork).trim().slice(0, 40);
+
+  const rawOriginLat = searchParams.get("originLat");
+  const rawOriginLon = searchParams.get("originLon");
+  const parsedOriginLat = rawOriginLat !== null ? Number(rawOriginLat) : NaN;
+  const parsedOriginLon = rawOriginLon !== null ? Number(rawOriginLon) : NaN;
+  const hasGpsCoords =
+    Number.isFinite(parsedOriginLat) &&
+    Number.isFinite(parsedOriginLon) &&
+    Math.abs(parsedOriginLat) <= 90 &&
+    Math.abs(parsedOriginLon) <= 180;
 
   const apiKey = process.env.OPENWEATHER_API_KEY?.trim();
   let baselinePm25 = preset.baselinePm25;
+  let originPm25 = preset.baselinePm25;
+  let destinationPm25 = roundCE(preset.baselinePm25 * 0.96, 1);
   let source: "live" | "fallback" = "fallback";
-  let sourceNote = `${preset.label} preset`;
+  let sourceNote = `${preset.label} demo preset`;
 
   if (apiKey) {
-    const livePm25 = await fetchLivePm25(preset.lat, preset.lon, apiKey);
-    if (livePm25 !== null) {
-      baselinePm25 = roundCE(livePm25, 1);
+    const originCoords: Coords = hasGpsCoords
+      ? { lat: parsedOriginLat, lon: parsedOriginLon }
+      : (await geocodeLocation(from, apiKey)) ?? {
+          lat: preset.lat,
+          lon: preset.lon,
+        };
+
+    const destCoords: Coords =
+      (await geocodeLocation(to, apiKey)) ?? {
+        lat: preset.lat + 0.02,
+        lon: preset.lon + 0.02,
+      };
+
+    const [liveOrigin, liveDest] = await Promise.all([
+      fetchLivePm25(originCoords.lat, originCoords.lon, apiKey),
+      fetchLivePm25(destCoords.lat, destCoords.lon, apiKey),
+    ]);
+
+    if (liveOrigin !== null || liveDest !== null) {
+      const safeOrigin = liveOrigin ?? liveDest ?? preset.baselinePm25;
+      const safeDest = liveDest ?? liveOrigin ?? preset.baselinePm25;
+      originPm25 = roundCE(safeOrigin, 1);
+      destinationPm25 = roundCE(safeDest, 1);
+      baselinePm25 = roundCE((safeOrigin + safeDest) / 2, 1);
       source = "live";
-      sourceNote = "OpenWeather Live";
+      sourceNote = hasGpsCoords
+        ? "OpenWeather Live GPS + Dual-Point AQI"
+        : "OpenWeather Live Dual-Point AQI";
     } else {
-      sourceNote = `${preset.label} preset (API fallback)`;
+      sourceNote = `${preset.label} preset (API unavailable)`;
     }
   } else {
-    sourceNote = `${preset.label} preset (no API key)`;
+    sourceNote = `${preset.label} demo preset (add OPENWEATHER_API_KEY for live)`;
   }
 
   const fastestBasePm25 = roundCE(baselinePm25 * preset.fastest.pm25Factor, 1);
@@ -164,6 +231,9 @@ export async function GET(request: NextRequest) {
     ventilationMultiplier: VENTILATION_MULTIPLIERS[vehicle],
     source,
     sourceNote,
+    hasLiveGps: hasGpsCoords,
+    originPm25,
+    destinationPm25,
     fetchedAt: new Date().toISOString(),
     routes: {
       fastest,
