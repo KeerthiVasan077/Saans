@@ -191,14 +191,19 @@ export default function HomePage() {
         cache: "no-store",
       });
       if (!response.ok) {
-        throw new Error("Could not fetch air-quality estimate.");
+        const failure = (await response.json()) as { error?: string };
+        throw new Error(failure.error || "Could not calculate the commute.");
       }
       const data = (await response.json()) as CommuteResponse;
       setCommute(data);
       setSelectedRouteId(data.recommendedRouteId);
       speakBrief(data.voiceBrief, setup.voiceMuted, setIsSpeaking);
-    } catch {
-      setError("Unable to load air-quality data. Please tap Check Breath again.");
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to load commute data. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -229,6 +234,7 @@ export default function HomePage() {
       vehicle: commute.vehicle,
       ventilationMultiplier: commute.ventilationMultiplier,
       durationMinutes: chosen.durationMinutes,
+      distanceMeters: commute.routeDistanceMeters,
       basePm25: chosen.basePm25,
       heavyTrafficRatio: chosen.heavyTrafficRatio,
       effectivePm25: chosen.effectivePm25,

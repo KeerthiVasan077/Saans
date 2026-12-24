@@ -287,11 +287,11 @@ export function CommuteCoachTab({
           <input
             type="text"
             value={setup.home}
-            maxLength={40}
+            maxLength={120}
             onChange={(e) =>
               onSetupChange({ ...setup, home: e.target.value, gps: null })
             }
-            placeholder="Home"
+            placeholder="Street address or landmark"
             className="w-full h-10 px-3 bg-[var(--paper-subtle)] border border-[var(--border-strong)] focus:border-[var(--ink)] focus:outline-none text-xs font-medium text-[var(--ink)]"
           />
         </label>
@@ -302,13 +302,16 @@ export function CommuteCoachTab({
           <input
             type="text"
             value={setup.work}
-            maxLength={40}
+            maxLength={120}
             onChange={(e) => onSetupChange({ ...setup, work: e.target.value })}
-            placeholder={CITY_PRESETS[setup.city].defaultWork}
+            placeholder="Street address or landmark"
             className="w-full h-10 px-3 bg-[var(--paper-subtle)] border border-[var(--border-strong)] focus:border-[var(--ink)] focus:outline-none text-xs font-medium text-[var(--ink)]"
           />
         </label>
       </div>
+      <p className="mt-1 font-mono text-[9px] text-[var(--ink-muted)]">
+        Use a full address or landmark for accurate road distance.
+      </p>
 
       {/* Vehicle selector */}
       <div className="mt-3.5">
@@ -361,7 +364,7 @@ export function CommuteCoachTab({
         {loading ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            Fetching AQI...
+            Calculating route &amp; AQI...
           </>
         ) : (
           <>
@@ -395,6 +398,12 @@ export function CommuteCoachTab({
               {commute.source === "live" ? "Live API" : "Demo preset"}
             </span>
           </div>
+          <p className="font-mono text-[10px] text-[var(--ink-muted)]">
+            Road distance:{" "}
+            {commute.routeDistanceMeters === null
+              ? "Google Routes API key required"
+              : `${(commute.routeDistanceMeters / 1000).toFixed(2)} km`}
+          </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <RouteComparisonCard
