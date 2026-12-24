@@ -51,6 +51,16 @@ OPENWEATHER_API_KEY=your_api_key_here
 
 Without a key, `/api/commute` falls back automatically to the built-in Bengaluru (`Home → Koramangala`, `25 min`, `187 µg/m³`) and Delhi (`Home → Connaught Place`, `28 min`, `245 µg/m³`) presets.
 
+### Optional: Accurate Road Distance
+
+For live road distances, enable the **Routes API** in a Google Cloud project, set up billing, and create an API key restricted to the Routes API. Add the key to `.env.local`:
+
+```env
+GOOGLE_MAPS_API_KEY=your_google_routes_api_key
+```
+
+Keep this key server-side; do not prefix it with `NEXT_PUBLIC_`. Restart `npm run dev` after changing `.env.local`. Enter a full address or landmark for both locations (or use GPS for the origin). The commute result and receipt will show the Google Routes road distance. Without this key, air-quality estimates still work, but road distance is unavailable.
+
 ## Verification
 
 ```bash
@@ -63,7 +73,7 @@ npm run build  # Production Next.js build
 
 ```text
 app/
-  api/commute/route.ts   # OpenWeather Air Pollution API + fallback route comparison
+  api/commute/route.ts   # OpenWeather air quality + optional Google road distance
   globals.css            # Thermal receipt tokens, serrated edge, feed-out animation
   layout.tsx             # Fonts (Inter + JetBrains Mono) & viewport metadata
   manifest.ts            # PWA web app manifest
