@@ -13,11 +13,15 @@ import {
 import { CITY_PRESETS } from "@/lib/cityPresets";
 import type { CityId, CommuteResponse, RouteSummary, VehicleMode } from "@/lib/types";
 
-const OPENWEATHER_TIMEOUT_MS = 4500;
+const UPSTREAM_TIMEOUT_MS = 4500;
 
 interface Coords {
   lat: number;
   lon: number;
+}
+
+interface GoogleRouteResponse {
+  routes?: Array<{ distanceMeters?: number }>;
 }
 
 function parseCity(raw: string | null): CityId {
@@ -31,11 +35,18 @@ function parseVehicle(raw: string | null): VehicleMode {
   return "bike";
 }
 
-async function fetchWithTimeout(url: string): Promise<Response | null> {
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {}
+): Promise<Response | null> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), OPENWEATHER_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
   try {
-    return await fetch(url, { signal: controller.signal, cache: "no-store" });
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+      cache: "no-store",
+    });
   } catch {
     return null;
   } finally {
@@ -66,6 +77,67 @@ async function geocodeLocation(query: string, apiKey: string): Promise<Coords | 
   } catch {
     return null;
   }
+}
+
+async function fetchGoogleRouteDistance(
+  from: string,
+  to: string,
+  cityLabel: string,
+  vehicle: VehicleMode,
+  apiKey: string,
+  originCoords?: Coords
+): Promise<number> {
+  const origin = originCoords
+    ? {
+        location: {
+          latLng: {
+            latitude: originCoords.lat,
+            longitude: originCoords.lon,
+          },
+        },
+      }
+    : { address: `${from}, ${cityLabel}, India` };
+  const travelMode =
+    vehicle === "walk" ? "WALK" : vehicle === "bike" ? "TWO_WHEELER" : "DRIVE";
+  const response = await fetchWithTimeout(
+    "https://routes.googleapis.com/directions/v2:computeRoutes",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": "routes.distanceMeters",
+      },
+      body: JSON.stringify({
+        origin,
+        destination: { address: `${to}, ${cityLabel}, India` },
+        travelMode,
+      }),
+    }
+  );
+
+  if (!response) {
+    throw new Error("Google Routes API timed out or could not be reached.");
+  }
+  if (!response.ok) {
+    throw new Error(
+      `Google Routes API returned HTTP ${response.status}. Check that Routes API is enabled and the key is valid.`
+    );
+  }
+
+  const data = (await response.json()) as GoogleRouteResponse;
+  const distanceMeters = data.routes?.[0]?.distanceMeters;
+  if (
+    typeof distanceMeters !== "number" ||
+    !Number.isSafeInteger(distanceMeters) ||
+    distanceMeters <= 0
+  ) {
+    throw new Error(
+      "Google Routes API returned no route. Check the origin and destination addresses."
+    );
+  }
+
+  return distanceMeters;
 }
 
 async function fetchLivePm25(
@@ -100,8 +172,8 @@ export async function GET(request: NextRequest) {
   const vehicle = parseVehicle(searchParams.get("vehicle"));
   const preset = CITY_PRESETS[cityId];
 
-  const from = (searchParams.get("from") || preset.defaultHome).trim().slice(0, 40);
-  const to = (searchParams.get("to") || preset.defaultWork).trim().slice(0, 40);
+  const from = (searchParams.get("from") || preset.defaultHome).trim().slice(0, 120);
+  const to = (searchParams.get("to") || preset.defaultWork).trim().slice(0, 120);
 
   const rawOriginLat = searchParams.get("originLat");
   const rawOriginLon = searchParams.get("originLon");
@@ -112,6 +184,34 @@ export async function GET(request: NextRequest) {
     Number.isFinite(parsedOriginLon) &&
     Math.abs(parsedOriginLat) <= 90 &&
     Math.abs(parsedOriginLon) <= 180;
+
+  let routeDistanceMeters: number | null = null;
+  const googleMapsApiKey = process.env.GOOGLE_MAPS_API_KEY?.trim();
+  if (googleMapsApiKey) {
+    try {
+      routeDistanceMeters = await fetchGoogleRouteDistance(
+        from,
+        to,
+        preset.label,
+        vehicle,
+        googleMapsApiKey,
+        hasGpsCoords
+          ? { lat: parsedOriginLat, lon: parsedOriginLon }
+          : undefined
+      );
+    } catch (error) {
+      console.error("Google Routes API request failed:", error);
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not calculate a road route with Google Routes API.",
+        },
+        { status: 502 }
+      );
+    }
+  }
 
   const apiKey = process.env.OPENWEATHER_API_KEY?.trim();
   let baselinePm25 = preset.baselinePm25;
@@ -232,6 +332,7 @@ export async function GET(request: NextRequest) {
     source,
     sourceNote,
     hasLiveGps: hasGpsCoords,
+    routeDistanceMeters,
     originPm25,
     destinationPm25,
     fetchedAt: new Date().toISOString(),

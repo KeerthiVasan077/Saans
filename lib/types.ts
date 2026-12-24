@@ -54,6 +54,7 @@ export interface CommuteResponse {
   source: DataSource;
   sourceNote: string;
   hasLiveGps: boolean;
+  routeDistanceMeters: number | null;
   originPm25: number;
   destinationPm25: number;
   fetchedAt: string;
@@ -79,6 +80,7 @@ export interface TripReceipt {
   vehicle: VehicleMode;
   ventilationMultiplier: number;
   durationMinutes: number;
+  distanceMeters?: number | null;
   basePm25: number;
   heavyTrafficRatio: number;
   effectivePm25: number;
