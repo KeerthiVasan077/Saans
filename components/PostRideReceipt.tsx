@@ -1,28 +1,31 @@
 "use client";
 
-import { Printer, RotateCcw, SlidersHorizontal, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { Printer, RotateCcw, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { VEHICLE_LABELS, roundCE } from "@/lib/ceMath";
-import type { WeeklyStats } from "@/lib/storage";
 import type { TripReceipt } from "@/lib/types";
 
 interface PostRideReceiptProps {
   receipt: TripReceipt;
-  weeklyStats: WeeklyStats;
+  weeklySavedCe: number;
+  lastWeekCe: number;
+  currentWeekCe: number;
   voiceMuted: boolean;
+  isSpeaking: boolean;
   onToggleMute: () => void;
   onSpeakReceipt: () => void;
   onNewRide: () => void;
-  onEditSetup: () => void;
 }
 
 export function PostRideReceipt({
   receipt,
-  weeklyStats,
+  weeklySavedCe,
+  lastWeekCe,
+  currentWeekCe,
   voiceMuted,
+  isSpeaking,
   onToggleMute,
   onSpeakReceipt,
   onNewRide,
-  onEditSetup,
 }: PostRideReceiptProps) {
   const formattedTime = new Date(receipt.completedAt).toLocaleString("en-IN", {
     day: "2-digit",
@@ -32,24 +35,22 @@ export function PostRideReceipt({
     hour12: true,
   });
 
-  const delta = weeklyStats.deltaVsLastWeek;
+  const delta = currentWeekCe - lastWeekCe;
   const deltaPositive = delta > 0;
-  const weeklySavedRounded = roundCE(weeklyStats.weeklySavedCe, 2);
-  const weeklyLifeDays = (weeklyStats.weeklySavedCe / 100) * 10;
+  const weeklyLifeDays = (weeklySavedCe / 100) * 10;
 
   return (
     <article
       aria-label="Post-ride lung receipt"
       className="animate-receipt-feed receipt-paper receipt-serrated rounded-sm border border-[#d9d7ce] px-5 pt-5 pb-6"
     >
-      {/* Thermal header */}
       <header className="text-center">
         <p className="font-mono text-[10px] uppercase tracking-[0.26em] text-[#575651]">
-          POST-RIDE THERMAL SLIP
+          VAYURECEIPT THERMAL SLIP
         </p>
-        <h1 className="mt-1 font-mono text-2xl font-bold tracking-tight text-[#111110]">
+        <h2 className="mt-1 font-mono text-2xl font-bold tracking-tight text-[#111110]">
           LUNG RECEIPT
-        </h1>
+        </h2>
         <p className="mt-1 font-mono text-[10px] tabular-nums text-[#575651]">
           {receipt.receiptNumber} · {formattedTime}
         </p>
@@ -57,7 +58,6 @@ export function PostRideReceipt({
 
       <hr className="receipt-rule my-3.5" />
 
-      {/* Ledger rows */}
       <dl className="space-y-1.5 font-mono text-xs">
         <div className="flex justify-between gap-3">
           <dt className="text-[#575651] uppercase text-[10px] tracking-wider">Route</dt>
@@ -96,7 +96,6 @@ export function PostRideReceipt({
 
       <hr className="receipt-rule my-3.5" />
 
-      {/* Hero CE Dose */}
       <div className="flex items-baseline justify-between gap-2">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#575651]">
@@ -114,11 +113,10 @@ export function PostRideReceipt({
 
       <hr className="receipt-rule my-3.5" />
 
-      {/* Weekly comparisons */}
       <dl className="space-y-1.5 font-mono text-xs">
         <div className="flex justify-between gap-3">
           <dt className="text-[#575651] uppercase text-[10px] tracking-wider">
-            vs. Last Week ({weeklyStats.lastWeekCe.toFixed(1)} CE)
+            vs. Last Week ({lastWeekCe.toFixed(1)} CE)
           </dt>
           <dd
             className={`text-right tabular-nums font-semibold ${
@@ -134,12 +132,12 @@ export function PostRideReceipt({
             Weekly Saved CE
           </dt>
           <dd className="text-right tabular-nums font-bold text-[#0f6e46]">
-            {weeklySavedRounded.toFixed(2)} CE
+            {roundCE(weeklySavedCe, 2).toFixed(2)} CE
           </dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-[#575651] uppercase text-[10px] tracking-wider">
-            Life Regained
+            Life Regained (7d)
           </dt>
           <dd className="text-right tabular-nums text-[#0f6e46]">
             +{weeklyLifeDays.toFixed(3)} days
@@ -147,7 +145,6 @@ export function PostRideReceipt({
         </div>
       </dl>
 
-      {/* Single Sunday What-If Tip box */}
       <div className="mt-4 border border-[#111110] bg-[#f2f1ec] p-3">
         <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.18em] font-semibold text-[#111110]">
           <Sparkles className="h-3 w-3 shrink-0" />
@@ -158,7 +155,6 @@ export function PostRideReceipt({
         </p>
       </div>
 
-      {/* Actions */}
       <div className="no-print mt-4 flex items-center gap-2">
         <button
           type="button"
@@ -172,7 +168,11 @@ export function PostRideReceipt({
           onClick={onSpeakReceipt}
           aria-label="Read receipt aloud"
           title="Read receipt aloud"
-          className="h-10 w-10 flex items-center justify-center border border-[#c8c6bd] text-[#111110] hover:border-[#111110] cursor-pointer"
+          className={`h-10 w-10 flex items-center justify-center border cursor-pointer ${
+            isSpeaking
+              ? "border-[#0f6e46] bg-[#0f6e46] text-[#fafaf7]"
+              : "border-[#c8c6bd] text-[#111110] hover:border-[#111110]"
+          }`}
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>
@@ -192,27 +192,13 @@ export function PostRideReceipt({
         <button
           type="button"
           onClick={() => window.print()}
-          aria-label="Print receipt"
-          title="Print receipt"
+          aria-label="Print receipt PDF"
+          title="Print / Save PDF"
           className="h-10 w-10 flex items-center justify-center border border-[#c8c6bd] text-[#111110] hover:border-[#111110] cursor-pointer"
         >
           <Printer className="h-3.5 w-3.5" />
         </button>
-        <button
-          type="button"
-          onClick={onEditSetup}
-          aria-label="Edit setup"
-          title="Edit setup"
-          className="h-10 w-10 flex items-center justify-center border border-[#c8c6bd] text-[#111110] hover:border-[#111110] cursor-pointer"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-        </button>
       </div>
-
-      <p className="mt-3 text-center font-mono text-[9px] uppercase tracking-[0.16em] text-[#575651]">
-        {receipt.source === "live" ? "OpenWeather Live" : "City Preset"} ·{" "}
-        {weeklyStats.tripCount} trip{weeklyStats.tripCount === 1 ? "" : "s"} logged (7d)
-      </p>
     </article>
   );
 }

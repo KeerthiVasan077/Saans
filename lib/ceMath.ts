@@ -1,4 +1,8 @@
-import type { VehicleMode } from "./types.ts";
+import type {
+  LifeExpectancyMetrics,
+  SwitchScenario,
+  VehicleMode,
+} from "./types.ts";
 
 /** 1 Cigarette-Equivalent (CE) = 22 µg/m³ PM2.5 for 24 hours = 528 µg·hr/m³ */
 export const CE_MICROGRAM_HOURS = 528;
@@ -21,6 +25,17 @@ export const VEHICLE_LABELS: Record<VehicleMode, string> = {
   car: "Car (AC)",
   auto: "Auto",
   walk: "Walk",
+};
+
+/**
+ * Exposure reduction ratios for the interactive "Metro / N95 Switch Impact" toggle.
+ * - n95: properly fitted N95 filters ~90% of PM2.5 (10% inhaled => 90% extra avoided on inhaled CE)
+ * - metro: enclosed filtered cabin behaves like AC recirculate (Vm 0.4), cutting outdoor bike exposure ~88%
+ */
+export const SWITCH_REDUCTION_FACTOR: Record<SwitchScenario, number> = {
+  none: 0,
+  n95: 0.8,
+  metro: 0.88,
 };
 
 export function roundCE(value: number, decimals = 2): number {
@@ -70,6 +85,47 @@ export function calculateLifeDaysRegained(ceAvoided: number): number {
 }
 
 /**
+ * Computes Life Expectancy Gained metrics across current Days,
+ * annualized Months (30d/mo), and 10-year Years projection.
+ */
+export function calculateLifeExpectancyMetrics(params: {
+  ceAvoided: number;
+  ceInhaled: number;
+  spanDays: number;
+  scenario: SwitchScenario;
+}): LifeExpectancyMetrics {
+  const baseCeAvoided = Math.max(0, params.ceAvoided);
+  const safeInhaled = Math.max(0, params.ceInhaled);
+  const safeSpan = Math.max(1, params.spanDays);
+
+  const extraCeAvoided = safeInhaled * SWITCH_REDUCTION_FACTOR[params.scenario];
+  const totalCeAvoided = baseCeAvoided + extraCeAvoided;
+
+  const daysCurrent = calculateLifeDaysRegained(totalCeAvoided);
+  const annualizedDays = (daysCurrent / safeSpan) * 365;
+  const annualizedMonths = annualizedDays / 30;
+  const tenYearYears = (annualizedDays * 10) / 365;
+
+  const remainderDays = daysCurrent % 30;
+  const progressToNextMonthPct = Math.min(
+    100,
+    Math.max(0, (remainderDays / 30) * 100)
+  );
+  const daysToNextMonth = Math.max(0, 30 - remainderDays);
+
+  return {
+    baseCeAvoided,
+    extraCeAvoided,
+    totalCeAvoided,
+    daysCurrent,
+    annualizedMonths,
+    tenYearYears,
+    progressToNextMonthPct,
+    daysToNextMonth,
+  };
+}
+
+/**
  * Converts PM2.5 (µg/m³) into a practical AQI estimate using linear breakpoints.
  */
 export function pm25ToAQI(pm25: number): number {
@@ -103,9 +159,9 @@ export function getAqiLabel(aqi: number): string {
 
 export function getMaskAdvice(pm25: number, mode: VehicleMode): string {
   if (mode === "car") {
-    return pm25 >= 120 ? "AC recirculate on" : "Cabin filter ok";
+    return pm25 >= 120 ? "Keep AC on recirculate" : "Cabin filter sufficient";
   }
-  if (pm25 >= 200) return "Wear N95 sealed";
+  if (pm25 >= 200) return "Wear sealed N95 mask";
   if (pm25 >= 110) return "Wear N95 mask";
   if (pm25 >= 55) return "Light mask advised";
   return "No mask needed";

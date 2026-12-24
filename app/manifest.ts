@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Lung Receipt",
-    short_name: "Lung Receipt",
-    description: "Zero-scroll commute & air-quality coach with cigarette-equivalent receipts.",
+    name: "VayuReceipt",
+    short_name: "VayuReceipt",
+    description: "Cheapest Breath & Lung Coach with live AQI receipts and life-expectancy tracking.",
     start_url: "/",
     display: "standalone",
     background_color: "#EEEDE8",

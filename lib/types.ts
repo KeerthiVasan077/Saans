@@ -2,11 +2,19 @@ export type VehicleMode = "bike" | "car" | "auto" | "walk";
 
 export type CityId = "bengaluru" | "delhi";
 
-export type AppView = "setup" | "pre-ride" | "receipt";
+export type TabId = "coach" | "receipt" | "reports";
 
 export type RouteKind = "fastest" | "cleanest";
 
 export type DataSource = "live" | "fallback";
+
+export type SwitchScenario = "none" | "n95" | "metro";
+
+export interface GpsCoords {
+  lat: number;
+  lon: number;
+  label?: string;
+}
 
 export interface UserSetup {
   home: string;
@@ -14,6 +22,7 @@ export interface UserSetup {
   city: CityId;
   vehicle: VehicleMode;
   voiceMuted: boolean;
+  gps: GpsCoords | null;
 }
 
 export interface RouteSummary {
@@ -40,6 +49,9 @@ export interface CommuteResponse {
   ventilationMultiplier: number;
   source: DataSource;
   sourceNote: string;
+  hasLiveGps: boolean;
+  originPm25: number;
+  destinationPm25: number;
   fetchedAt: string;
   routes: {
     fastest: RouteSummary;
@@ -72,4 +84,15 @@ export interface TripReceipt {
   lifeDaysRegained: number;
   source: DataSource;
   sundayTip: string;
+}
+
+export interface LifeExpectancyMetrics {
+  baseCeAvoided: number;
+  extraCeAvoided: number;
+  totalCeAvoided: number;
+  daysCurrent: number;
+  annualizedMonths: number;
+  tenYearYears: number;
+  progressToNextMonthPct: number;
+  daysToNextMonth: number;
 }

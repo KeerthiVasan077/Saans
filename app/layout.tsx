@@ -15,13 +15,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Lung Receipt — Commute & Air-Quality Coach",
+  title: "VayuReceipt — Cheapest Breath & Lung Coach",
   description:
-    "Check your commute air-quality dose in cigarette-equivalents with a crisp thermal Lung Receipt.",
-  applicationName: "Lung Receipt",
+    "Live commute air-quality coach, cigarette-equivalent thermal Lung Receipts, Life Expectancy Gained tracker, and downloadable weekly/monthly health reports.",
+  applicationName: "VayuReceipt",
   appleWebApp: {
     capable: true,
-    title: "Lung Receipt",
+    title: "VayuReceipt",
     statusBarStyle: "black-translucent",
   },
 };

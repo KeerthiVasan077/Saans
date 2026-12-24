@@ -4,6 +4,7 @@ import {
   adjustForCongestion,
   calculateCE,
   calculateLifeDaysRegained,
+  calculateLifeExpectancyMetrics,
   roundCE,
   VENTILATION_MULTIPLIERS,
 } from "./ceMath.ts";
@@ -29,7 +30,6 @@ describe("ceMath domain formulas", () => {
   });
 
   it("matches 1 CE = 22 ug/m3 * 24 hr = 528 ug*hr/m3", () => {
-    // At Vm = 2.0 (walk), 22 * 24 * 2.0 / 528 === 2.0
     const walkDay = calculateCE(22, 24 * 60, "walk");
     assert.equal(roundCE(walkDay, 4), 2.0);
   });
@@ -50,5 +50,36 @@ describe("ceMath domain formulas", () => {
   it("handles zero duration and zero PM2.5 safely", () => {
     assert.equal(calculateCE(0, 25, "bike"), 0);
     assert.equal(calculateCE(187, 0, "bike"), 0);
+  });
+
+  it("computes life expectancy projections and switch scenario boost", () => {
+    const base = calculateLifeExpectancyMetrics({
+      ceAvoided: 100,
+      ceInhaled: 50,
+      spanDays: 30,
+      scenario: "none",
+    });
+    assert.equal(roundCE(base.daysCurrent, 2), 10);
+    assert.equal(roundCE(base.progressToNextMonthPct, 2), 33.33);
+    assert.ok(base.annualizedMonths > 4);
+    assert.ok(base.tenYearYears > 3);
+
+    const withN95 = calculateLifeExpectancyMetrics({
+      ceAvoided: 100,
+      ceInhaled: 50,
+      spanDays: 30,
+      scenario: "n95",
+    });
+    assert.equal(roundCE(withN95.totalCeAvoided, 2), 140);
+    assert.equal(roundCE(withN95.daysCurrent, 2), 14);
+    assert.ok(withN95.tenYearYears > base.tenYearYears);
+
+    const withMetro = calculateLifeExpectancyMetrics({
+      ceAvoided: 100,
+      ceInhaled: 50,
+      spanDays: 30,
+      scenario: "metro",
+    });
+    assert.ok(withMetro.totalCeAvoided > withN95.totalCeAvoided);
   });
 });
