@@ -1,12 +1,23 @@
 import { CITY_PRESETS } from "./cityPresets.ts";
 import { roundCE } from "./ceMath.ts";
 import { generateSeededHistory } from "./seedHistory.ts";
-import type { TripReceipt, UserSetup } from "./types.ts";
+import type { ThemeMode, TripReceipt, UserSetup, ViewportMode } from "./types.ts";
 
 const SETUP_KEY_V2 = "vayu_receipt_setup_v2";
 const SETUP_KEY_V1 = "lung_receipt_setup_v1";
 const HISTORY_KEY_V2 = "vayu_receipt_history_v2";
 const HISTORY_KEY_V1 = "lung_receipt_history_v1";
+const UI_PREFS_KEY = "vayu_receipt_ui_v1";
+
+export interface UiPrefs {
+  theme: ThemeMode;
+  viewport: ViewportMode;
+}
+
+export const DEFAULT_UI_PREFS: UiPrefs = {
+  theme: "light",
+  viewport: "desktop",
+};
 
 export const DEFAULT_SETUP: UserSetup = {
   home: CITY_PRESETS.bengaluru.defaultHome,
@@ -68,6 +79,30 @@ export function saveSetup(setup: UserSetup): void {
   if (!canUseStorage()) return;
   try {
     window.localStorage.setItem(SETUP_KEY_V2, JSON.stringify(setup));
+  } catch {
+    // Ignore quota/private-mode errors
+  }
+}
+
+export function loadUiPrefs(): UiPrefs {
+  if (!canUseStorage()) return DEFAULT_UI_PREFS;
+  try {
+    const raw = window.localStorage.getItem(UI_PREFS_KEY);
+    if (!raw) return DEFAULT_UI_PREFS;
+    const parsed = JSON.parse(raw) as Partial<UiPrefs>;
+    return {
+      theme: parsed.theme === "dark" ? "dark" : "light",
+      viewport: parsed.viewport === "mobile" ? "mobile" : "desktop",
+    };
+  } catch {
+    return DEFAULT_UI_PREFS;
+  }
+}
+
+export function saveUiPrefs(prefs: UiPrefs): void {
+  if (!canUseStorage()) return;
+  try {
+    window.localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs));
   } catch {
     // Ignore quota/private-mode errors
   }

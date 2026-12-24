@@ -4,6 +4,10 @@ export type CityId = "bengaluru" | "delhi";
 
 export type TabId = "coach" | "receipt" | "reports";
 
+export type ThemeMode = "light" | "dark";
+
+export type ViewportMode = "desktop" | "mobile";
+
 export type RouteKind = "fastest" | "cleanest";
 
 export type DataSource = "live" | "fallback";
